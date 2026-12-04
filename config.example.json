@@ -1,0 +1,27 @@
+{
+  "google_cloud": {
+    "service_account_key_file": "",
+    "spreadsheet_id": "",
+    "drive_folder_id": ""
+  },
+  "data": {
+    "local_tpk_file": ""
+  },
+  "report": {
+    "template_pptx": "BRS_Pariwisata_2026_07.pptx"
+  },
+  "bps_metadata": {
+    "region_name": "Kota Tasikmalaya",
+    "head_name": "Agung Hartadi, S.ST.,M.E",
+    "head_title": "Kepala BPS Kota Tasikmalaya",
+    "contact_phone": "(0265) 346022",
+    "contact_email": "bps3278@bps.go.id"
+  },
+  "gemini": {
+    "api_key": ""
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8000
+  }
+}

@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BPS - Sistem Otomatisasi Laporan Statistik (BRS)</title>
+  <link rel="stylesheet" href="index.css">
+  <!-- Chart.js for data visualization -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <!-- Header -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="brand-section">
+        <div class="brand-logo-icon">BPS</div>
+        <div class="brand-text">
+          <h1>Sistem Otomatisasi Laporan Statistik (BRS)</h1>
+          <p>Badan Pusat Statistik Kota Tasikmalaya • Survei Pariwisata (TPK & RLMT)</p>
+        </div>
+      </div>
+      <div class="header-actions" style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+        <select id="headerPeriodSelect" class="btn btn-secondary" style="font-weight: 600; padding: 0.4rem 0.75rem; background: rgba(255,255,255,0.15); color: #fff; border: 1px solid rgba(255,255,255,0.3);">
+          <option value="2026-07">Juli 2026</option>
+        </select>
+        <input type="text" id="manualReleaseNoInput" placeholder="No. BRS (opsional)" title="Masukkan Nomor BRS manual (contoh: No. 19/09/3278/Th.XXIX)" style="font-weight: 500; padding: 0.4rem 0.75rem; background: rgba(255,255,255,0.15); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: var(--radius-md); font-size: 0.85rem; width: 210px;">
+        <button class="btn btn-primary" id="btnGenerateHeader" style="background: #38bdf8; color: #002244; font-weight: 700; border: none; padding: 0.4rem 0.9rem;">⚡ Generate BRS</button>
+        <span class="badge-env" id="activePeriodBadge">Periode: Memuat...</span>
+        <button class="btn-icon" id="themeToggleBtn" title="Ganti Tema">🌓</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigation Stepper (4 Clean Steps) -->
+  <nav class="nav-stepper">
+    <div class="stepper-container">
+      <button class="step-btn active" data-tab="tab-ingestion">
+        <span class="step-number">1</span>
+        <span>Ingestion & Histori Data</span>
+      </button>
+      <button class="step-btn" data-tab="tab-analytics">
+        <span class="step-number">2</span>
+        <span>Statistik, Fakta & Insight</span>
+      </button>
+      <button class="step-btn" data-tab="tab-verification">
+        <span class="step-number">3</span>
+        <span>Narasi & Verifikasi Klaim</span>
+      </button>
+      <button class="step-btn" data-tab="tab-googlesheets">
+        <span class="step-number">4</span>
+        <span>Google Sheets & Slides</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Main Content Area -->
+  <main class="main-content">
+
+    <!-- TAB 1: INGESTION & HISTORICAL DATA -->
+    <section class="tab-pane active" id="tab-ingestion">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📤 Upload Bahan Mentah Excel (TPK.xlsx)</h2>
+            <p class="card-subtitle">Unggah file Excel survei untuk diekstraksi dan dinormalisasi secara otomatis ke repositori.</p>
+          </div>
+          <div>
+            <button class="btn btn-secondary" id="btnSyncExisting">⚡ Muat Ulang TPK.xlsx Lokal</button>
+          </div>
+        </div>
+
+        <div class="dropzone" id="uploadDropzone">
+          <div class="dropzone-icon">📁</div>
+          <h3>Seret & Lepas File Excel (.xlsx) di Sini</h3>
+          <p class="card-subtitle">atau klik untuk memilih file dari komputer</p>
+          <input type="file" id="fileInput" accept=".xlsx" style="display: none;">
+        </div>
+        <div id="uploadStatus" style="margin-top: 1rem; display: none;"></div>
+      </div>
+
+      <!-- Riwayat Bahan yang Pernah Diupload -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">🕒 Riwayat Bahan Mentah Tersimpan</h2>
+            <p class="card-subtitle">Daftar berkas survei tersimpan lengkap dengan waktu pengunggahan dan periode terdeteksi.</p>
+          </div>
+          <button class="btn btn-secondary" id="btnRefreshUploadHistory">🔄 Segarkan Riwayat</button>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="uploadHistoryTable">
+            <thead>
+              <tr>
+                <th>Waktu Unggah</th>
+                <th>Nama Berkas Asli</th>
+                <th>Nama Berkas Tersimpan</th>
+                <th>Ukuran</th>
+                <th>Periode Terdeteksi</th>
+                <th>Jml Observasi</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="uploadHistoryTableBody">
+              <tr><td colspan="8" style="text-align: center;">Memuat riwayat unggahan...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Canonical Observation Data -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">🗄️ Repositori Data Observasi Terstruktur</h2>
+            <p class="card-subtitle">Data kanonikal ternormalisasi dengan jejak audit provenance (sheet & sel asal).</p>
+          </div>
+          <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <select id="obsPeriodFilter" class="btn btn-secondary">
+              <option value="">Semua Periode</option>
+            </select>
+            <select id="obsIndicatorFilter" class="btn btn-secondary">
+              <option value="">Semua Indikator</option>
+              <option value="TPK">TPK (%)</option>
+              <option value="RLMT">RLMT (Malam)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table" id="observationsTable">
+            <thead>
+              <tr>
+                <th>ID Observasi</th>
+                <th>Periode</th>
+                <th>Indikator</th>
+                <th>Kategori</th>
+                <th>Subkategori</th>
+                <th>Nilai</th>
+                <th>Satuan</th>
+                <th>Provenance (Sheet / Sel)</th>
+              </tr>
+            </thead>
+            <tbody id="observationsTableBody">
+              <tr><td colspan="8" style="text-align: center;">Memuat data observasi...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: STATISTIK, FAKTA & INSIGHT (CONSOLIDATED) -->
+    <section class="tab-pane" id="tab-analytics">
+      <!-- Metrics Overview Cards -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📊 Ringkasan Indikator Utama</h2>
+            <p class="card-subtitle">Nilai level terkini dan perbandingan MoM/YoY hasil Fact Engine.</p>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-label">TPK Total (Gabungan)</div>
+            <div class="metric-value" id="valTpkTotal">-</div>
+            <div class="metric-trend" id="trendTpkTotal">-</div>
+          </div>
+          <div class="metric-card accent">
+            <div class="metric-label">TPK Hotel Bintang</div>
+            <div class="metric-value" id="valTpkBintang">-</div>
+            <div class="metric-trend" id="trendTpkBintang">-</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">TPK Hotel Nonbintang</div>
+            <div class="metric-value" id="valTpkNonbintang">-</div>
+            <div class="metric-trend" id="trendTpkNonbintang">-</div>
+          </div>
+          <div class="metric-card success">
+            <div class="metric-label">RLMT Total</div>
+            <div class="metric-value" id="valRlmtTotal">-</div>
+            <div class="metric-trend" id="trendRlmtTotal">-</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trend Chart -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="trendChartTitle">📈 Tren Perkembangan TPK (13 Bulan Terakhir)</h2>
+            <p class="card-subtitle">Grafik garis interaktif berdasarkan data deret waktu resmi BPS.</p>
+          </div>
+        </div>
+        <div style="height: 300px; width: 100%;">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- FactJSON Explorer -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📋 Katalog FactJSON</h2>
+            <p class="card-subtitle">Fakta analitis deterministik beserta formula dan audit trail sel sumber data.</p>
+          </div>
+        </div>
+        <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Kode Fakta</th>
+                <th>Tipe</th>
+                <th>Nilai Terkini</th>
+                <th>Nilai Sebelumnya</th>
+                <th>Perubahan</th>
+                <th>Arah</th>
+                <th>Formula</th>
+                <th>Provenance</th>
+              </tr>
+            </thead>
+            <tbody id="factTableBody">
+              <tr><td colspan="8" style="text-align: center;">Belum ada fakta yang di-generate.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Insight Engine & Content Plan Combined Grid -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem;">
+        <!-- Insight Engine -->
+        <div class="card" style="margin-bottom: 0;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">💡 Temuan Terpilih (Insights)</h2>
+              <p class="card-subtitle">Dinamika dan disparitas penting yang disaring sistem.</p>
+            </div>
+          </div>
+          <div id="insightsContainer" style="display: flex; flex-direction: column; gap: 0.85rem; max-height: 400px; overflow-y: auto;">
+            <p style="color: var(--text-muted);">Memuat insight...</p>
+          </div>
+        </div>
+
+        <!-- Macro Content Plan -->
+        <div class="card" style="margin-bottom: 0;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">📐 Rencana Narasi (Content Plan)</h2>
+              <p class="card-subtitle">Struktur bab dan batasan penyusunan narasi resmi.</p>
+            </div>
+          </div>
+          <div id="contentPlanContainer" style="display: flex; flex-direction: column; gap: 0.85rem; max-height: 400px; overflow-y: auto;">
+            <p style="color: var(--text-muted);">Memuat Content Plan...</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: NARRATIVE & VERIFICATION QUALITY GATE -->
+    <section class="tab-pane" id="tab-verification">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">🛡️ Quality Gate & Verifikasi Narasi Rilis</h2>
+            <p class="card-subtitle">Pilih gaya narasi atau sunting teks langsung. Setiap angka diverifikasi otomatis ke FactJSON.</p>
+          </div>
+          <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <!-- Narrative Mode Selector -->
+            <div style="display: flex; align-items: center; gap: 0.35rem; background: var(--bg-alt); padding: 0.3rem 0.6rem; border-radius: var(--radius-md); border: 1px solid var(--border);">
+              <label for="narrativeModeSelect" style="font-size: 0.8rem; font-weight: 700;">Gaya Narasi:</label>
+              <select id="narrativeModeSelect" class="btn btn-secondary" style="font-size: 0.8rem; padding: 0.25rem 0.5rem;">
+                <option value="default" selected>📌 Default Resmi (Sama Tiap Rilisan)</option>
+                <option value="best">⭐ Rekomendasi Narasi Terbaik (Analitis Tajam)</option>
+              </select>
+              <button class="btn btn-primary" id="btnApplyNarrativeMode" style="font-size: 0.8rem; padding: 0.25rem 0.6rem;">Terapkan</button>
+            </div>
+            <button class="btn btn-secondary" id="btnReverifyAll">🔍 Verifikasi Ulang</button>
+            <button class="btn btn-success" id="btnApproveReport">✅ Setujui & Finalisasi</button>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card success">
+            <div class="metric-label">Status Verifikasi</div>
+            <div class="metric-value" id="badgeReportStatus" style="font-size: 1.5rem;">-</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Total Klaim Terdeteksi</div>
+            <div class="metric-value" id="valTotalClaims">0</div>
+          </div>
+          <div class="metric-card success">
+            <div class="metric-label">Klaim Lolos (PASS)</div>
+            <div class="metric-value" id="valPassedClaims" style="color: var(--success);">0</div>
+          </div>
+          <div class="metric-card accent">
+            <div class="metric-label">Perlu Review / Gagal</div>
+            <div class="metric-value" id="valFailedClaims">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Narrative Sections Editor -->
+      <div id="narrativeSectionsContainer">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+    <!-- TAB 4: GOOGLE SHEETS & SLIDES INTEGRATION -->
+    <section class="tab-pane" id="tab-googlesheets">
+      <div class="card" style="background: linear-gradient(135deg, rgba(2, 132, 199, 0.08) 0%, rgba(0, 43, 73, 0.05) 100%); border-left: 5px solid #0284c7;">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📊 Integrasi Google Sheets & Google Slides di Google Drive</h2>
+            <p class="card-subtitle">Data dan narasi otomatis tersinkron ke Google Sheets. Seluruh slide terhubung langsung ke spreadsheet.</p>
+          </div>
+          <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+            <button class="btn btn-primary" id="btnSyncGoogleDrive" style="background: #0284c7; border: none; font-weight: 700;">
+              ☁️ Sinkronkan Langsung ke Google Drive
+            </button>
+            <a href="https://docs.google.com/spreadsheets/d/1d_E7nCTFrdZU-Pk050RNnahqlIoZs3Vlw8EetXr5du4/edit" target="_blank" class="btn btn-secondary" id="btnOpenGoogleSheets" style="display: inline-flex; align-items: center; gap: 0.35rem; color: #10b981; font-weight: 600;">
+              📊 Buka Google Sheets ↗
+            </a>
+            <a href="https://docs.google.com/presentation/d/1CU_R5jBrkvZ1nxyqwX7rr4-vuz_15TtU/edit" target="_blank" class="btn btn-secondary" id="btnOpenGoogleSlides" style="display: inline-flex; align-items: center; gap: 0.35rem; color: #f59e0b; font-weight: 600;">
+              📑 Buka Google Slides ↗
+            </a>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem;">
+          <div style="background: var(--bg-card); padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm);">
+            <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">🔗</div>
+            <h4 style="font-weight: 700; margin-bottom: 0.25rem;">Tautkan Sekali (One-Time Link)</h4>
+            <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+              Copy sel teks narasi atau range tabel dari Google Sheets, lalu paste di Google Slides dengan memilih <strong>"Link to spreadsheet"</strong>.
+            </p>
+          </div>
+          <div style="background: var(--bg-card); padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm);">
+            <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">📅</div>
+            <h4 style="font-weight: 700; margin-bottom: 0.25rem;">Bulan-Bulan Selanjutnya</h4>
+            <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+              Tiap rilis baru, cukup upload file bahan mentah dan klik Generate. Data di Google Sheets akan otomatis diperbarui pada sel yang sama.
+            </p>
+          </div>
+          <div style="background: var(--bg-card); padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm);">
+            <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">⚡</div>
+            <h4 style="font-weight: 700; margin-bottom: 0.25rem;">1-Click Update di Google Slides</h4>
+            <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+              Buka Google Slides Anda. Klik tombol <strong>"Update" (Perbarui)</strong> yang muncul, dan seluruh slide langsung terisi data terbaru!
+            </p>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Claim Details Modal -->
+  <div id="claimModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: var(--bg-card); color: var(--text-main); border-radius: var(--radius-lg); width: 90%; max-width: 600px; padding: 1.5rem; box-shadow: var(--shadow-lg);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem;">
+        <h3 style="font-size: 1.1rem; font-weight: 700;">🔍 Detail Verifikasi Klaim</h3>
+        <button id="closeModalBtn" style="border: none; background: transparent; font-size: 1.25rem; cursor: pointer;">✕</button>
+      </div>
+      <div id="modalClaimBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
