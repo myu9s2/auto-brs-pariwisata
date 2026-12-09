@@ -1,6 +1,6 @@
 """
 FastAPI Backend Server for Automated Statistical Report Generation (BPS).
-Provides REST endpoints for upload, pipeline orchestration, verification, review, and presentation download.
+Provides REST endpoints for upload, pipeline orchestration, verification, review, and Google Sheets sync.
 """
 
 import os
@@ -66,12 +66,8 @@ async def prevent_stale_ui_assets(request: Request, call_next) -> Response:
 
 
 config = get_config()
-orchestrator = ReportOrchestrator(
-    template_pptx=_resolve_project_path(
-        config.get("report", "template_pptx", "BRS_Pariwisata_2026_07.pptx")
-        or "BRS_Pariwisata_2026_07.pptx"
-    )
-)
+orchestrator = ReportOrchestrator()
+OUTPUT_DIR = _resolve_project_path("outputs")
 
 
 from datetime import datetime
@@ -329,8 +325,6 @@ def reverify_report(report_id: str):
     report.status = "verified" if failed_claims == 0 else "review_required"
     orchestrator.workspace_manager.save_report(report)
 
-    # Re-generate presentation
-    orchestrator.generate_presentation(report_id)
     return report.model_dump()
 
 
@@ -344,7 +338,7 @@ def approve_report(report_id: str):
 
 @app.get("/api/infographic/{filename}")
 def download_infographic(filename: str):
-    fpath = os.path.join(orchestrator.presentation_adapter.output_dir, filename)
+    fpath = os.path.join(OUTPUT_DIR, filename)
     if not os.path.exists(fpath):
         # fallback to sample infographic if exists
         alt_path = os.path.join("outputs", "infografis_slide5_juli2026.jpeg")
@@ -398,51 +392,7 @@ def change_narrative_mode(report_id: str, mode: str = "default"):
     }
     report.status = "verified" if failed_claims == 0 else "review_required"
     orchestrator.workspace_manager.save_report(report)
-    orchestrator.generate_presentation(report_id)
     return report.model_dump()
-
-
-@app.get("/api/report/{report_id}/download/pptx")
-def download_pptx(report_id: str):
-    report = orchestrator.workspace_manager.get_report(report_id)
-    if not report:
-        raise HTTPException(status_code=404, detail="Report not found")
-
-    p_code = report.metadata.get("period", "report").replace("-", "_")
-    fname = f"BRS_Pariwisata_{p_code}.pptx"
-    fpath = os.path.join(orchestrator.presentation_adapter.output_dir, fname)
-
-    if not os.path.exists(fpath):
-        orchestrator.generate_presentation(report_id)
-
-    if not os.path.exists(fpath):
-        raise HTTPException(status_code=500, detail="Failed to locate generated PPTX file")
-
-    return FileResponse(
-        fpath,
-        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        filename=fname
-    )
-
-
-@app.get("/api/report/{report_id}/download/sheets")
-def download_sheets(report_id: str):
-    report = orchestrator.workspace_manager.get_report(report_id)
-    if not report:
-        raise HTTPException(status_code=404, detail="Report not found")
-
-    generated_files = orchestrator.generate_presentation(report_id)
-    fpath = generated_files.get("sheets_path")
-
-    if not fpath or not os.path.exists(fpath):
-        raise HTTPException(status_code=500, detail="Failed to locate generated Google Sheets file")
-
-    fname = os.path.basename(fpath)
-    return FileResponse(
-        fpath,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        filename=fname
-    )
 
 
 @app.get("/api/report/{report_id}/download/json")
@@ -508,7 +458,6 @@ def get_system_config():
             "has_key_file": bool(credential_path and os.path.exists(_resolve_project_path(credential_path)))
         },
         "data": config.get("data"),
-        "report": config.get("report"),
         "bps_metadata": config.get("bps_metadata")
     }
 
@@ -523,7 +472,6 @@ class ConfigUpdateRequest(BaseModel):
     contact_phone: Optional[str] = None
     contact_email: Optional[str] = None
     local_tpk_file: Optional[str] = None
-    template_pptx: Optional[str] = None
 
 
 @app.post("/api/config")
@@ -546,10 +494,6 @@ def update_system_config(req: ConfigUpdateRequest):
     data = config.get("data").copy()
     if req.local_tpk_file is not None: data["local_tpk_file"] = req.local_tpk_file.strip()
     updates["data"] = data
-
-    report = config.get("report").copy()
-    if req.template_pptx is not None: report["template_pptx"] = req.template_pptx.strip()
-    updates["report"] = report
 
     config.save(updates)
     return {"status": "ok", "message": "Konfigurasi berhasil disimpan!", "config": config.data}

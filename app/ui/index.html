@@ -311,13 +311,13 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">📊 Integrasi Google Sheets & Google Slides di Google Drive</h2>
-            <p class="card-subtitle">Data dan narasi otomatis tersinkron ke Google Sheets. Seluruh slide terhubung langsung ke spreadsheet.</p>
+            <p class="card-subtitle">Sinkronkan laporan ke Google Sheets dengan Service Account. Google Slides perlu ditautkan dan diperbarui di Slides.</p>
           </div>
           <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
             <button class="btn btn-primary" id="btnSyncGoogleDrive" style="background: #0284c7; border: none; font-weight: 700;">
-              ☁️ Sinkronkan Langsung ke Google Drive
+              ☁️ Sinkronkan ke Google Sheets
             </button>
-            <a href="https://docs.google.com/spreadsheets/d/1d_E7nCTFrdZU-Pk050RNnahqlIoZs3Vlw8EetXr5du4/edit" target="_blank" class="btn btn-secondary" id="btnOpenGoogleSheets" style="display: inline-flex; align-items: center; gap: 0.35rem; color: #10b981; font-weight: 600;">
+            <a href="#" aria-disabled="true" title="Sinkronkan laporan terlebih dahulu" target="_blank" class="btn btn-secondary" id="btnOpenGoogleSheets" style="display: inline-flex; align-items: center; gap: 0.35rem; color: #10b981; font-weight: 600;">
               📊 Buka Google Sheets ↗
             </a>
             <a href="https://docs.google.com/presentation/d/1CU_R5jBrkvZ1nxyqwX7rr4-vuz_15TtU/edit" target="_blank" class="btn btn-secondary" id="btnOpenGoogleSlides" style="display: inline-flex; align-items: center; gap: 0.35rem; color: #f59e0b; font-weight: 600;">
@@ -329,23 +329,23 @@
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem;">
           <div style="background: var(--bg-card); padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm);">
             <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">🔗</div>
-            <h4 style="font-weight: 700; margin-bottom: 0.25rem;">Tautkan Sekali (One-Time Link)</h4>
+            <h4 style="font-weight: 700; margin-bottom: 0.25rem;">Tautkan elemen satu kali</h4>
             <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
-              Copy sel teks narasi atau range tabel dari Google Sheets, lalu paste di Google Slides dengan memilih <strong>"Link to spreadsheet"</strong>.
+              Salin sel narasi atau rentang tabel ke Google Slides, lalu pilih <strong>"Link to spreadsheet"</strong>. Tautkan grafik melalui Insert &gt; Chart &gt; From Sheets.
             </p>
           </div>
           <div style="background: var(--bg-card); padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm);">
             <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">📅</div>
-            <h4 style="font-weight: 700; margin-bottom: 0.25rem;">Bulan-Bulan Selanjutnya</h4>
+            <h4 style="font-weight: 700; margin-bottom: 0.25rem;">Sinkronkan setiap rilis</h4>
             <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
-              Tiap rilis baru, cukup upload file bahan mentah dan klik Generate. Data di Google Sheets akan otomatis diperbarui pada sel yang sama.
+              Setelah upload dan Generate, tekan <strong>Sinkronkan ke Google Sheets</strong>. Laporan diperbarui pada spreadsheet yang sama; Generate tidak menyinkronkan otomatis.
             </p>
           </div>
           <div style="background: var(--bg-card); padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm);">
             <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">⚡</div>
-            <h4 style="font-weight: 700; margin-bottom: 0.25rem;">1-Click Update di Google Slides</h4>
+            <h4 style="font-weight: 700; margin-bottom: 0.25rem;">Perbarui Google Slides</h4>
             <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
-              Buka Google Slides Anda. Klik tombol <strong>"Update" (Perbarui)</strong> yang muncul, dan seluruh slide langsung terisi data terbaru!
+              Setelah sinkronisasi, buka Google Slides dan klik <strong>"Update" (Perbarui)</strong> pada objek yang tertaut. Sinkronisasi tidak mengubah Slides secara langsung.
             </p>
           </div>
         </div>

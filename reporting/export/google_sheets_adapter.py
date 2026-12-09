@@ -4,7 +4,6 @@ Generates structured workbooks designed for live-linking into Google Slides,
 and optionally pushes directly to Google Sheets via gspread/Google Sheets API.
 """
 
-import os
 import re
 import math
 from typing import Dict, Any, List, Optional, Tuple
@@ -25,10 +24,7 @@ class GoogleSheetsAdapter:
     Google Sheets workbook formatted with precise cell coordinates for Google Slides linking.
     """
 
-    def __init__(self, output_dir: str = "outputs"):
-        self.output_dir = output_dir
-        os.makedirs(self.output_dir, exist_ok=True)
-
+    def __init__(self):
         # BPS Color Palette
         self.header_fill = PatternFill(start_color="002B49", end_color="002B49", fill_type="solid")  # Deep Navy
         self.sub_header_fill = PatternFill(start_color="0077B6", end_color="0077B6", fill_type="solid")  # BPS Blue
@@ -47,32 +43,6 @@ class GoogleSheetsAdapter:
         self.border_cell = Border(left=thin_border, right=thin_border, top=thin_border, bottom=thin_border)
         double_bottom = Side(border_style="double", color="002B49")
         self.border_header = Border(left=thin_border, right=thin_border, top=thin_border, bottom=double_bottom)
-
-    def export_workbook(
-        self,
-        report: VerifiedReportObject,
-        time_series_data: Optional[Dict[str, Any]] = None,
-        filename: Optional[str] = None
-    ) -> str:
-        """
-        Creates an Excel workbook structured specifically for Google Sheets import and Google Slides cell-linking.
-        Includes timestamp for unambiguous file identification.
-        """
-        period_code = report.metadata.get("period", "2026-07")
-        if not filename:
-            from datetime import datetime
-            now_ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"BRS_Pariwisata_{period_code.replace('-', '_')}_{now_ts}_GoogleSheets.xlsx"
-
-        out_path = os.path.join(self.output_dir, filename)
-        wb = self._create_workbook(report, time_series_data)
-        try:
-            wb.save(out_path)
-        except PermissionError:
-            base, ext = os.path.splitext(out_path)
-            out_path = f"{base}_new{ext}"
-            wb.save(out_path)
-        return out_path
 
     def _create_workbook(
         self,
@@ -107,16 +77,6 @@ class GoogleSheetsAdapter:
         return cleaned_bullets
 
     @staticmethod
-    def _trend_marker(difference: Optional[float]) -> Tuple[str, str]:
-        if difference is None:
-            return "-", "808080"
-        if difference == 0:
-            return "—", "808080"
-        if difference > 0:
-            return "▲", "008000"
-        return "▼", "FF0000"
-
-    @staticmethod
     def _dash_for_empty(value: Any) -> Any:
         return "-" if value is None or value == "" else value
 
@@ -134,6 +94,20 @@ class GoogleSheetsAdapter:
         maximum = max(numeric_values)
         padding = max((maximum - minimum) * 0.12, abs(maximum) * 0.2, 0.1)
         return max(0.0, minimum - padding), maximum + padding
+
+    @staticmethod
+    def _managed_google_chart_identity(sheet_name: str, title: str) -> Optional[str]:
+        if sheet_name == "Slide_3_TPK":
+            if title.startswith("Tingkat Penghunian Kamar Hotel Gabungan "):
+                return "tpk_combined"
+            if title.startswith("Tingkat Penghunian Kamar Hotel Bintang "):
+                return "tpk_bintang"
+        elif sheet_name == "Slide_5_Infografis":
+            if title == "RLMT Menurut Asal Tamu":
+                return "rlmt_asal_tamu"
+            if title == "RLMT Menurut Klasifikasi Hotel":
+                return "rlmt_klasifikasi_hotel"
+        return None
 
     def _build_slide3_tpk_sheet(
         self,
@@ -438,7 +412,7 @@ class GoogleSheetsAdapter:
     ):
         ws = wb.create_sheet(title="Slide_5_Infografis")
         ws.views.sheetView[0].showGridLines = True
-        ws.merge_cells("A1:G1")
+        ws.merge_cells("A1:H1")
         ws["A1"] = f"SLIDE 5 - INFOGRAFIS | {report.metadata.get('period_label', '')}"
         ws["A1"].font = self.font_header
         ws["A1"].fill = self.header_fill
@@ -451,7 +425,8 @@ class GoogleSheetsAdapter:
             "Periode Sekarang",
             "Nilai Sekarang",
             "Selisih MoM",
-            "Arah",
+            "Arah Naik",
+            "Arah Turun",
         ]
         for col, value in enumerate(headers, start=1):
             cell = ws.cell(row=3, column=col, value=value)
@@ -476,7 +451,6 @@ class GoogleSheetsAdapter:
             previous_period = comparison.period_label if comparison else "-"
             current_period = level.period.label if level else period_label
 
-            trend_marker, trend_color = self._trend_marker(difference)
             values = [
                 label,
                 previous_period,
@@ -484,7 +458,6 @@ class GoogleSheetsAdapter:
                 current_period,
                 current_value,
                 difference,
-                trend_marker,
             ]
             for col, value in enumerate(values, start=1):
                 cell = ws.cell(
@@ -495,9 +468,22 @@ class GoogleSheetsAdapter:
                 cell.border = self.border_cell
                 if col in (3, 5, 6):
                     cell.number_format = "0.00"
-            arrow_cell = ws.cell(row=row, column=7)
-            arrow_cell.alignment = Alignment(horizontal="center", vertical="center")
-            arrow_cell.font = Font(name="Calibri", size=14, bold=True, color=trend_color)
+            up_cell = ws.cell(
+                row=row,
+                column=7,
+                value="▲" if difference is not None and difference > 0 else None,
+            )
+            down_cell = ws.cell(
+                row=row,
+                column=8,
+                value="▼" if difference is not None and difference < 0 else None,
+            )
+            for arrow_cell in (up_cell, down_cell):
+                arrow_cell.alignment = Alignment(horizontal="center", vertical="center")
+            if up_cell.value:
+                up_cell.font = Font(name="Calibri", size=14, bold=True, color="008000")
+            if down_cell.value:
+                down_cell.font = Font(name="Calibri", size=14, bold=True, color="FF0000")
             ws.cell(row=row, column=6).number_format = f'0.00 "{unit}"'
 
         rlmt = (time_series_data or {}).get("rlmt", {})
@@ -526,7 +512,7 @@ class GoogleSheetsAdapter:
 
         for column, width in {
             "A": 34, "B": 18, "C": 18, "D": 18,
-            "E": 18, "F": 20, "G": 10,
+            "E": 18, "F": 20, "G": 10, "H": 10,
         }.items():
             ws.column_dimensions[column].width = width
 
@@ -1279,16 +1265,21 @@ class GoogleSheetsAdapter:
             cleanup_requests = []
             managed_sheet_ids = {ws.id for ws in slide_worksheets.values()}
             metadata = ss.fetch_sheet_metadata()
+            existing_charts = {}
             for sheet in metadata.get("sheets", []):
-                sheet_id = sheet.get("properties", {}).get("sheetId")
+                properties = sheet.get("properties", {})
+                sheet_id = properties.get("sheetId")
                 if sheet_id not in managed_sheet_ids:
                     continue
+                sheet_name = properties.get("title")
                 for merged_range in sheet.get("merges", []):
                     cleanup_requests.append({"unmergeCells": {"range": dict(merged_range, sheetId=sheet_id)}})
                 for chart in sheet.get("charts", []):
                     chart_id = chart.get("chartId")
-                    if chart_id is not None:
-                        cleanup_requests.append({"deleteEmbeddedObject": {"objectId": chart_id}})
+                    title = chart.get("spec", {}).get("title", "")
+                    identity = self._managed_google_chart_identity(sheet_name, title)
+                    if chart_id is not None and identity:
+                        existing_charts.setdefault(sheet_name, {})[identity] = chart
             if cleanup_requests:
                 ss.batch_update({"requests": cleanup_requests})
 
@@ -1363,37 +1354,41 @@ class GoogleSheetsAdapter:
 
                 if name == "Slide_5_Infografis":
                     for row in range(4, 8):
-                        arrow_color = source_ws.cell(row=row, column=7).font.color
-                        if not arrow_color or arrow_color.type != "rgb":
-                            continue
-                        rgb = arrow_color.rgb[-6:]
-                        requests.append({
-                            "repeatCell": {
-                                "range": {
-                                    "sheetId": ws.id,
-                                    "startRowIndex": row - 1,
-                                    "endRowIndex": row,
-                                    "startColumnIndex": 6,
-                                    "endColumnIndex": 7,
-                                },
-                                "cell": {
-                                    "userEnteredFormat": {
-                                        "textFormat": {
-                                            "bold": True,
-                                            "fontSize": 14,
-                                            "foregroundColor": {
-                                                "red": int(rgb[0:2], 16) / 255,
-                                                "green": int(rgb[2:4], 16) / 255,
-                                                "blue": int(rgb[4:6], 16) / 255,
+                        for column in (7, 8):
+                            arrow = source_ws.cell(row=row, column=column)
+                            if not arrow.value:
+                                continue
+                            arrow_color = arrow.font.color
+                            if not arrow_color or arrow_color.type != "rgb":
+                                continue
+                            rgb = arrow_color.rgb[-6:]
+                            requests.append({
+                                "repeatCell": {
+                                    "range": {
+                                        "sheetId": ws.id,
+                                        "startRowIndex": row - 1,
+                                        "endRowIndex": row,
+                                        "startColumnIndex": column - 1,
+                                        "endColumnIndex": column,
+                                    },
+                                    "cell": {
+                                        "userEnteredFormat": {
+                                            "textFormat": {
+                                                "bold": True,
+                                                "fontSize": 14,
+                                                "foregroundColor": {
+                                                    "red": int(rgb[0:2], 16) / 255,
+                                                    "green": int(rgb[2:4], 16) / 255,
+                                                    "blue": int(rgb[4:6], 16) / 255,
+                                                },
                                             },
+                                            "horizontalAlignment": "CENTER",
+                                            "verticalAlignment": "MIDDLE",
                                         },
-                                        "horizontalAlignment": "CENTER",
-                                        "verticalAlignment": "MIDDLE",
-                                    }
-                                },
-                                "fields": "userEnteredFormat",
-                            }
-                        })
+                                    },
+                                    "fields": "userEnteredFormat",
+                                }
+                            })
 
             def source_range(sheet_name: str, start_row: int, end_row: int, start_col: int, end_col: int):
                 return {
@@ -1430,41 +1425,55 @@ class GoogleSheetsAdapter:
                         series["color"] = series_colors[col]
                     chart_series.append(series)
                 axis_min, axis_max = self._chart_axis_bounds(chart_values)
-                requests.append({
-                    "addChart": {
-                        "chart": {
-                            "spec": {
-                                "title": title,
-                                "basicChart": {
-                                    "chartType": "LINE",
-                                    "legendPosition": "BOTTOM_LEGEND",
-                                    "headerCount": 1,
-                                    "axis": [{
-                                        "position": "LEFT_AXIS",
-                                        "viewWindowOptions": {
-                                            "viewWindowMin": axis_min,
-                                            "viewWindowMax": axis_max,
-                                        },
-                                    }],
-                                    "domains": [{
-                                        "domain": {"sourceRange": {"sources": [
-                                            source_range(sheet_name, header_row, data_end_row, category_col, category_col + 1)
-                                        ]}}
-                                    }],
-                                    "series": chart_series,
-                                },
+                chart_spec = {
+                    "title": title,
+                    "basicChart": {
+                        "chartType": "LINE",
+                        "legendPosition": "BOTTOM_LEGEND",
+                        "headerCount": 1,
+                        "axis": [{
+                            "position": "LEFT_AXIS",
+                            "viewWindowOptions": {
+                                "viewWindowMin": axis_min,
+                                "viewWindowMax": axis_max,
                             },
-                            "position": {
-                                "overlayPosition": {
-                                    "anchorCell": {"sheetId": slide_worksheets[sheet_name].id,
-                                                   "rowIndex": anchor_row, "columnIndex": anchor_col},
-                                    "widthPixels": 720,
-                                    "heightPixels": 400,
-                                }
-                            },
+                        }],
+                        "domains": [{
+                            "domain": {"sourceRange": {"sources": [
+                                source_range(sheet_name, header_row, data_end_row, category_col, category_col + 1)
+                            ]}}
+                        }],
+                        "series": chart_series,
+                    },
+                }
+                identity = self._managed_google_chart_identity(sheet_name, title)
+                existing_chart = existing_charts.get(sheet_name, {}).get(identity)
+                if existing_chart:
+                    requests.append({
+                        "updateChartSpec": {
+                            "chartId": existing_chart["chartId"],
+                            "spec": chart_spec,
                         }
-                    }
-                })
+                    })
+                else:
+                    requests.append({
+                        "addChart": {
+                            "chart": {
+                                "spec": chart_spec,
+                                "position": {
+                                    "overlayPosition": {
+                                        "anchorCell": {
+                                            "sheetId": slide_worksheets[sheet_name].id,
+                                            "rowIndex": anchor_row,
+                                            "columnIndex": anchor_col,
+                                        },
+                                        "widthPixels": 720,
+                                        "heightPixels": 400,
+                                    }
+                                }
+                            }
+                        }
+                    })
 
             slide3_ws = workbook["Slide_3_TPK"]
             slide3_table_row = next(
@@ -1514,6 +1523,7 @@ class GoogleSheetsAdapter:
                 "title": ss.title,
                 "sheets_updated": slide_names,
                 "chart_created": any("addChart" in request for request in requests),
+                "chart_updated": any("updateChartSpec" in request for request in requests),
             }
         except Exception as e:
             return {"success": False, "error": str(e)}

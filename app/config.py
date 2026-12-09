@@ -19,9 +19,6 @@ DEFAULT_CONFIG = {
     "data": {
         "local_tpk_file": ""
     },
-    "report": {
-        "template_pptx": "BRS_Pariwisata_2026_07.pptx"
-    },
     "bps_metadata": {
         "region_name": "Kota Tasikmalaya",
         "head_name": "Agung Hartadi, S.ST.,M.E",

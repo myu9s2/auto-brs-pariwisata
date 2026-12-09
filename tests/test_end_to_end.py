@@ -19,8 +19,7 @@ class TestBPSStatisticalReport(unittest.TestCase):
     def setUpClass(cls):
         cls.orchestrator = ReportOrchestrator(
             db_path="data/test_historical.db",
-            workspace_dir="data/test_workspace",
-            output_dir="outputs"
+            workspace_dir="data/test_workspace"
         )
         # Sync initial TPK.xlsx
         sync_res = cls.orchestrator.ingest_and_sync("TPK.xlsx")
@@ -237,12 +236,25 @@ class TestBPSStatisticalReport(unittest.TestCase):
         self.assertEqual(report.verification_summary.get("failed", 0), 0)
         self.assertGreater(report.verification_summary.get("passed", 0), 0)
 
-    def test_presentation_output_generated(self):
-        # Ensure report exists first
-        self.orchestrator.generate_report("2026-07")
-        output_res = self.orchestrator.generate_presentation("report_tpk_2026_07")
-        self.assertTrue(os.path.exists(output_res["pptx_path"]))
-        self.assertGreater(os.path.getsize(output_res["pptx_path"]), 500000)
+    def test_report_generation_does_not_create_local_spreadsheet_or_presentation(self):
+        os.makedirs("outputs", exist_ok=True)
+        before = {
+            filename
+            for filename in os.listdir("outputs")
+            if filename.lower().endswith((".xlsx", ".pptx"))
+        }
+
+        self.orchestrator.generate_report(
+            "2026-07",
+            report_id="report_tpk_local_exports_disabled",
+        )
+
+        after = {
+            filename
+            for filename in os.listdir("outputs")
+            if filename.lower().endswith((".xlsx", ".pptx"))
+        }
+        self.assertEqual(after, before)
 
 
 if __name__ == "__main__":

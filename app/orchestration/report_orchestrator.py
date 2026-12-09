@@ -1,9 +1,8 @@
 """
 Report Orchestrator.
-Coordinates the end-to-end pipeline from Excel ingestion to verified presentation generation.
+Coordinates the end-to-end pipeline from Excel ingestion to verified report generation.
 """
 
-import os
 from typing import Dict, Any, Optional, List
 from datetime import datetime
 
@@ -26,8 +25,6 @@ from domain.nlg.nlg_adapter import NLGAdapter
 from domain.verification.claim_extractor import ClaimExtractor
 from domain.verification.verification_engine import VerificationEngine
 from reporting.workspace.workspace_manager import ReportWorkspaceManager
-from reporting.template_mapping.template_mapper import TemplateMapper
-from reporting.export.presentation_adapter import PresentationAdapter
 from reporting.export.google_sheets_adapter import GoogleSheetsAdapter
 from domain.normalization.period_parser import get_period_label
 
@@ -40,9 +37,7 @@ class ReportOrchestrator:
     def __init__(
         self,
         db_path: str = "data/historical_repository.db",
-        workspace_dir: str = "data/workspace",
-        output_dir: str = "outputs",
-        template_pptx: str = "BRS_Pariwisata_2026_07.pptx"
+        workspace_dir: str = "data/workspace"
     ):
         self.excel_parser = BPSExcelParser()
         self.validator = ObservationValidator()
@@ -55,9 +50,7 @@ class ReportOrchestrator:
         self.claim_extractor = ClaimExtractor()
         self.verification_engine = VerificationEngine()
         self.workspace_manager = ReportWorkspaceManager(workspace_dir)
-        self.template_mapper = TemplateMapper()
-        self.presentation_adapter = PresentationAdapter(template_pptx, output_dir)
-        self.google_sheets_adapter = GoogleSheetsAdapter(output_dir)
+        self.google_sheets_adapter = GoogleSheetsAdapter()
 
     def ingest_and_sync(
         self,
@@ -210,42 +203,7 @@ class ReportOrchestrator:
         # 6. Save in Workspace
         self.workspace_manager.save_report(verified_report)
 
-        # 7. Generate Presentation Output
-        self.generate_presentation(report_id)
-
         return verified_report
-
-    def generate_presentation(self, report_id: str) -> Dict[str, Any]:
-        """
-        Maps verified report object to PowerPoint template and exports PPTX and trend chart.
-        """
-        report = self.workspace_manager.get_report(report_id)
-        if not report:
-            raise ValueError(f"Report {report_id} not found.")
-
-        # 1. Map to payload
-        payload = self.template_mapper.map_to_presentation_payload(report)
-
-        # 2. Generate chart
-        period = report.metadata.get("period", "2026-07")
-        chart_data = self.get_chart_data(end_period=period)
-        chart_path = os.path.join(self.presentation_adapter.output_dir, f"chart_tpk_{period.replace('-', '_')}.png")
-        if chart_data["labels"]:
-            self.presentation_adapter.generate_chart(chart_data, chart_path)
-
-        # 3. Populate presentation with native table and chart objects
-        pptx_path = self.presentation_adapter.populate_presentation(payload, chart_img_path=chart_path)
-
-        # 4. Generate Google Sheets Workbook (ready for Google Slides linking)
-        sheets_path = self.google_sheets_adapter.export_workbook(report, chart_data)
-
-        return {
-            "report_id": report_id,
-            "pptx_path": pptx_path,
-            "sheets_path": sheets_path,
-            "chart_path": chart_path if os.path.exists(chart_path) else None,
-            "status": "PRESENTATION_GENERATED"
-        }
 
     def get_chart_data(self, end_period: Optional[str] = None, limit: int = 13) -> Dict[str, Any]:
         """Build aligned TPK and RLMT series for workbook charts and infographics."""

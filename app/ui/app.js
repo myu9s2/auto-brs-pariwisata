@@ -701,12 +701,10 @@ function renderReportData(report) {
 
   renderNarrativeSections(report);
 
-  // 6. Presentation Deck Previews (7 Slides Layout)
+  // 6. Report preview (seven-slide layout)
   renderSlidePreviews(report);
 
-  // 7. Update Download Links (No auto-download, only on explicit user click)
-  const btnPptx = document.getElementById("btnDownloadPptx");
-  if (btnPptx) btnPptx.href = `/api/report/${report.report_id}/download/pptx`;
+  // 7. Update report download link
   const btnJson = document.getElementById("btnDownloadReportJson");
   if (btnJson) btnJson.href = `/api/report/${report.report_id}/download/json`;
 }
@@ -994,6 +992,16 @@ function renderSlidePreviews(report) {
 // 1-Click Sync to Google Drive / Sheets
 document.addEventListener("DOMContentLoaded", () => {
   const btnSyncDrive = document.getElementById("btnSyncGoogleDrive");
+  const sheetsLink = document.getElementById("btnOpenGoogleSheets");
+  if (sheetsLink) {
+    sheetsLink.addEventListener("click", (event) => {
+      if (sheetsLink.getAttribute("aria-disabled") === "true") {
+        event.preventDefault();
+        showToast("Sinkronkan laporan terlebih dahulu untuk membuka spreadsheet tujuan.", "warning");
+      }
+    });
+  }
+
   if (btnSyncDrive) {
     btnSyncDrive.addEventListener("click", async () => {
       if (!currentReport) {
@@ -1010,7 +1018,13 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         const res = await resp.json();
         if (resp.ok && res.success) {
-          showToast("Berhasil disinkronkan ke Google Sheets! Seluruh sheet telah diperbarui.", "success");
+          const sheetsLink = document.getElementById("btnOpenGoogleSheets");
+          if (sheetsLink && res.spreadsheet_url) {
+            sheetsLink.href = res.spreadsheet_url;
+            sheetsLink.setAttribute("aria-disabled", "false");
+            sheetsLink.removeAttribute("title");
+          }
+          showToast("Laporan berhasil disinkronkan ke Google Sheets. Buka Slides dan perbarui objek yang sudah ditautkan.", "success");
         } else {
           showToast(`Gagal sinkron: ${res.detail || res.error || 'Terjadi kesalahan'}`, "danger");
         }
@@ -1018,7 +1032,7 @@ document.addEventListener("DOMContentLoaded", () => {
         showToast(`Gagal: ${err.message}`, "danger");
       } finally {
         btnSyncDrive.disabled = false;
-        btnSyncDrive.textContent = "☁️ Sinkronkan Langsung ke Google Drive";
+        btnSyncDrive.textContent = "☁️ Sinkronkan ke Google Sheets";
       }
     });
   }

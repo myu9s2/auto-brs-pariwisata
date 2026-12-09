@@ -5,7 +5,6 @@ Unit test for Google Sheets Adapter and Multi-Period Monthly Generation.
 import unittest
 import os
 import sys
-import openpyxl
 from copy import deepcopy
 from types import ModuleType
 from types import SimpleNamespace
@@ -29,8 +28,7 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
     def setUpClass(cls):
         cls.db_path = "data/historical_repository.db"
         cls.repo = HistoricalRepository(cls.db_path)
-        cls.output_dir = "outputs"
-        cls.sheets_adapter = GoogleSheetsAdapter(cls.output_dir)
+        cls.sheets_adapter = GoogleSheetsAdapter()
 
     def test_summary_bullets_are_not_numbered(self):
         self.assertEqual(
@@ -42,12 +40,6 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
             ]),
             ["First point", "Second point", "Third point", "Fourth point"],
         )
-
-    def test_infographic_trend_markers_follow_change_direction(self):
-        self.assertEqual(self.sheets_adapter._trend_marker(0.25), ("▲", "008000"))
-        self.assertEqual(self.sheets_adapter._trend_marker(-0.25), ("▼", "FF0000"))
-        self.assertEqual(self.sheets_adapter._trend_marker(0), ("—", "808080"))
-        self.assertEqual(self.sheets_adapter._trend_marker(None), ("-", "808080"))
 
     def test_export_google_sheets_structure(self):
         target_period = "2026-07"
@@ -104,10 +96,7 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
             },
         }
 
-        out_path = self.sheets_adapter.export_workbook(report, ts_data, filename="test_google_sheets.xlsx")
-        self.assertTrue(os.path.exists(out_path))
-
-        wb = openpyxl.load_workbook(out_path)
+        wb = self.sheets_adapter._create_workbook(report, ts_data)
         expected_sheets = [
             "Slide_1_Cover", "Slide_2_Ringkasan", "Slide_3_TPK",
             "Slide_4_Tabel", "Slide_5_Infografis", "Slide_6_Tambahan",
@@ -152,8 +141,7 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
         self.assertEqual(len(ws_tpk._charts), 2)
         chart_titles = [chart.title.tx.rich.p[0].r[0].t for chart in ws_tpk._charts]
         self.assertEqual(chart_titles, [ws_tpk["A10"].value, ws_tpk["D10"].value])
-        self.assertEqual([chart.anchor._from.col for chart in ws_tpk._charts], [7, 7])
-        self.assertEqual([chart.anchor._from.row for chart in ws_tpk._charts], [2, 23])
+        self.assertEqual([chart.anchor for chart in ws_tpk._charts], ["H3", "H24"])
         self.assertEqual(len(ws_tpk._charts[0].series), 3)
         self.assertEqual(len(ws_tpk._charts[1].series), 1)
         self.assertEqual(ws_tpk._charts[0].legend.position, "b")
@@ -218,7 +206,8 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
         self.assertEqual(missing_value_workbook["Slide_3_TPK"]["G12"].value, "-")
         self.assertEqual(missing_value_workbook["Slide_4_Tabel"]["B5"].value, "-")
         self.assertEqual(missing_value_workbook["Slide_5_Infografis"]["C4"].value, "-")
-        self.assertEqual(missing_value_workbook["Slide_5_Infografis"]["G4"].value, "-")
+        self.assertIsNone(missing_value_workbook["Slide_5_Infografis"]["G4"].value)
+        self.assertIsNone(missing_value_workbook["Slide_5_Infografis"]["H4"].value)
         self.assertEqual(missing_value_workbook["Slide_5_Infografis"]["B15"].value, "-")
 
         # Infographic indicators, RLMT trend data, and charts share slide 5.
@@ -229,11 +218,17 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
         )
         self.assertEqual(ws_infographic["E4"].value, 39.94)
         self.assertEqual(ws_infographic["F4"].value, -4.91)
-        self.assertEqual(ws_infographic["G4"].value, "▼")
-        self.assertEqual(ws_infographic["G4"].font.color.rgb, "00FF0000")
-        self.assertEqual(ws_infographic["G5"].value, "▼")
-        self.assertEqual(ws_infographic["G6"].value, "▼")
-        self.assertEqual(ws_infographic["G7"].value, "▼")
+        self.assertEqual(ws_infographic["G3"].value, "Arah Naik")
+        self.assertEqual(ws_infographic["H3"].value, "Arah Turun")
+        self.assertIsNone(ws_infographic["G4"].value)
+        self.assertEqual(ws_infographic["H4"].value, "▼")
+        self.assertEqual(ws_infographic["H4"].font.color.rgb, "00FF0000")
+        self.assertIsNone(ws_infographic["G5"].value)
+        self.assertEqual(ws_infographic["H5"].value, "▼")
+        self.assertIsNone(ws_infographic["G6"].value)
+        self.assertEqual(ws_infographic["H6"].value, "▼")
+        self.assertIsNone(ws_infographic["G7"].value)
+        self.assertEqual(ws_infographic["H7"].value, "▼")
         self.assertEqual(ws_infographic["B15"].value, 1.71)
         self.assertEqual(ws_infographic["C17"].value, 1.16)
         self.assertEqual(len(ws_infographic._charts), 2)
@@ -251,6 +246,20 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
                     for value in ts_data["rlmt"][key]
                 ),
             )
+
+        directional_report = deepcopy(report)
+        facts_by_code = {fact.fact_code: fact for fact in directional_report.facts}
+        facts_by_code["TPK_TOTAL_MOM"].comparison.change_value = 1.25
+        facts_by_code["TPK_BINTANG_MOM"].comparison.change_value = 0
+        directional_sheet = self.sheets_adapter._create_workbook(
+            directional_report,
+            ts_data,
+        )["Slide_5_Infografis"]
+        self.assertEqual(directional_sheet["G4"].value, "▲")
+        self.assertIsNone(directional_sheet["H4"].value)
+        self.assertEqual(directional_sheet["G4"].font.color.rgb, "00008000")
+        self.assertIsNone(directional_sheet["G5"].value)
+        self.assertIsNone(directional_sheet["H5"].value)
 
     def test_google_sync_creates_seven_slide_sheets_and_charts(self):
         class FakeWorksheet:
@@ -286,6 +295,8 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
                     FakeWorksheet("Kamus_Link_Slide", 7),
                 ]
                 self.next_id = 8
+                self.next_chart_id = 100
+                self.charts = []
                 self.requests = []
 
             def worksheets(self):
@@ -303,13 +314,43 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
             def fetch_sheet_metadata(self):
                 return {
                     "sheets": [
-                        {"properties": {"sheetId": worksheet.id}, "merges": [], "charts": []}
+                        {
+                            "properties": {
+                                "sheetId": worksheet.id,
+                                "title": worksheet.title,
+                            },
+                            "merges": [],
+                            "charts": [
+                                chart for chart in self.charts
+                                if chart["sheetId"] == worksheet.id
+                            ],
+                        }
                         for worksheet in self._worksheets
                     ]
                 }
 
             def batch_update(self, payload):
-                self.requests.extend(payload["requests"])
+                for request in payload["requests"]:
+                    if "addChart" in request:
+                        chart = deepcopy(request["addChart"]["chart"])
+                        chart["chartId"] = self.next_chart_id
+                        chart["sheetId"] = chart["position"]["overlayPosition"]["anchorCell"]["sheetId"]
+                        self.next_chart_id += 1
+                        self.charts.append(chart)
+                    elif "updateChartSpec" in request:
+                        update = request["updateChartSpec"]
+                        chart = next(
+                            chart for chart in self.charts
+                            if chart["chartId"] == update["chartId"]
+                        )
+                        chart["spec"] = deepcopy(update["spec"])
+                    elif "deleteEmbeddedObject" in request:
+                        object_id = request["deleteEmbeddedObject"]["objectId"]
+                        self.charts = [
+                            chart for chart in self.charts
+                            if chart["chartId"] != object_id
+                        ]
+                self.requests.extend(deepcopy(payload["requests"]))
 
         spreadsheet = FakeSpreadsheet()
         client = SimpleNamespace(open_by_key=lambda _: spreadsheet)
@@ -321,7 +362,30 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
         )
         report = SimpleNamespace(
             metadata={"period": "2026-07", "period_label": "Juli 2026"},
-            facts=[],
+            facts=[
+                fact
+                for level_code, mom_code, change in (
+                    ("TPK_TOTAL_LEVEL", "TPK_TOTAL_MOM", 1.25),
+                    ("TPK_BINTANG_LEVEL", "TPK_BINTANG_MOM", -0.5),
+                    ("RLMT_TOTAL_LEVEL", "RLMT_TOTAL_MOM", 0.1),
+                    ("RLMT_BINTANG_LEVEL", "RLMT_BINTANG_MOM", -0.2),
+                )
+                for fact in (
+                    SimpleNamespace(
+                        fact_code=level_code,
+                        value=SimpleNamespace(value=44.0),
+                        period=SimpleNamespace(label="Juli 2026"),
+                    ),
+                    SimpleNamespace(
+                        fact_code=mom_code,
+                        comparison=SimpleNamespace(
+                            previous_value=43.0,
+                            change_value=change,
+                            period_label="Juni 2026",
+                        ),
+                    ),
+                )
+            ],
             sections=[],
         )
         ts_data = {
@@ -345,8 +409,27 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
             result = self.sheets_adapter.sync_to_google_drive(
                 report, ts_data, "credentials.json", spreadsheet_id="spreadsheet-id"
             )
+            initial_requests = deepcopy(spreadsheet.requests)
+            initial_chart_ids = {
+                chart["chartId"] for chart in spreadsheet.charts
+            }
+            initial_chart_positions = {
+                chart["chartId"]: deepcopy(chart["position"])
+                for chart in spreadsheet.charts
+            }
+            spreadsheet.requests = []
+            report.metadata["period_label"] = "Agustus 2026"
+            ts_data["labels"].append("Agustus 2026")
+            ts_data["total"].append(50.5)
+            ts_data["bintang"].append(56.0)
+            ts_data["nonbintang"].append(35.0)
+            updated_result = self.sheets_adapter.sync_to_google_drive(
+                report, ts_data, "credentials.json", spreadsheet_id="spreadsheet-id"
+            )
 
         self.assertTrue(result["success"], result.get("error"))
+        self.assertTrue(result["chart_created"])
+        self.assertFalse(result["chart_updated"])
         self.assertEqual(result["sheets_updated"], [
             "Slide_1_Cover", "Slide_2_Ringkasan", "Slide_3_TPK",
             "Slide_4_Tabel", "Slide_5_Infografis", "Slide_6_Tambahan",
@@ -356,7 +439,11 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
             [worksheet.title for worksheet in spreadsheet.worksheets()],
             result["sheets_updated"],
         )
-        charts = [request["addChart"]["chart"] for request in spreadsheet.requests if "addChart" in request]
+        charts = [
+            request["addChart"]["chart"]
+            for request in initial_requests
+            if "addChart" in request
+        ]
         self.assertEqual(len(charts), 4)
         self.assertIn("Tingkat Penghunian Kamar Hotel Gabungan Mei 2026 - Juli 2026", charts[0]["spec"]["title"])
         self.assertIn("Tingkat Penghunian Kamar Hotel Bintang Mei 2026 - Juli 2026", charts[1]["spec"]["title"])
@@ -415,12 +502,51 @@ class TestGoogleSheetsAndMultiPeriod(unittest.TestCase):
             }
             for request in spreadsheet.requests
         ))
+        infographic_id = next(ws.id for ws in spreadsheet.worksheets() if ws.title == "Slide_5_Infografis")
         self.assertTrue(any(
-            request.get("repeatCell", {}).get("range", {}).get("startColumnIndex") == 6
-            and request["repeatCell"]["range"].get("sheetId")
-            == next(ws.id for ws in spreadsheet.worksheets() if ws.title == "Slide_5_Infografis")
+            request.get("repeatCell", {}).get("range", {}).get("startColumnIndex") == 7
+            and request["repeatCell"]["range"].get("sheetId") == infographic_id
+            and request["repeatCell"]["cell"]["userEnteredFormat"]["textFormat"]["foregroundColor"]
+            == {"red": 1.0, "green": 0.0, "blue": 0.0}
+            for request in initial_requests
+        ))
+        self.assertTrue(updated_result["success"], updated_result.get("error"))
+        self.assertFalse(updated_result["chart_created"])
+        self.assertTrue(updated_result["chart_updated"])
+        self.assertEqual(
+            {chart["chartId"] for chart in spreadsheet.charts},
+            initial_chart_ids,
+        )
+        self.assertEqual(
+            {
+                chart["chartId"]: chart["position"]
+                for chart in spreadsheet.charts
+            },
+            initial_chart_positions,
+        )
+        self.assertEqual(len(spreadsheet.charts), 4)
+        self.assertEqual(
+            sum("updateChartSpec" in request for request in spreadsheet.requests),
+            4,
+        )
+        self.assertFalse(any(
+            "addChart" in request or "deleteEmbeddedObject" in request
             for request in spreadsheet.requests
         ))
+        updated_tpk_chart = next(
+            chart for chart in spreadsheet.charts
+            if chart["spec"]["title"].startswith("Tingkat Penghunian Kamar Hotel Gabungan ")
+        )
+        self.assertIn("Agustus 2026", updated_tpk_chart["spec"]["title"])
+        self.assertEqual(
+            updated_tpk_chart["spec"]["basicChart"]["domains"][0]["domain"]["sourceRange"]["sources"][0]["endRowIndex"],
+            15,
+        )
+        updated_slide3_sheet = next(
+            worksheet for worksheet in spreadsheet.worksheets()
+            if worksheet.title == "Slide_3_TPK"
+        )
+        self.assertEqual(updated_slide3_sheet.values[14][1], 50.5)
 
 
 if __name__ == "__main__":
