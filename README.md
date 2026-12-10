@@ -2,7 +2,7 @@
 
 Sistem Otomatisasi Penyusunan Laporan Statistik resmi Badan Pusat Statistik (BPS) Kota Tasikmalaya untuk **Berita Resmi Statistik (BRS) Pariwisata: Tingkat Penghunian Kamar (TPK) & Rata-rata Lama Menginap Tamu (RLMT)**.
 
-Sistem dibangun berdasarkan spesifikasi lengkap yang telah disusun:
+Dokumen spesifikasi v1.0 menjadi baseline rancangan; setiap dokumen memiliki lampiran yang mencatat implementasi dan detail repositori terkini. Fitur yang masih berupa rancangan tidak otomatis tersedia di aplikasi.
 - **SRS v1.0** (`SRS_v1_Automated_Statistical_Report_BPS.docx`)
 - **Use Case Specification v1.0** (`Use_Case_Specification_v1_Automated_Statistical_Report_BPS.docx`)
 - **Data Model & ERD v1.0** (`Data_Model_ERD_v1_Automated_Statistical_Report_BPS.docx`)
@@ -15,72 +15,78 @@ Sistem dibangun berdasarkan spesifikasi lengkap yang telah disusun:
 
 ---
 
-## 🏛️ Arsitektur & Struktur Direktori
+## 🏛️ Arsitektur & Struktur Repositori
 
-Sistem mengadopsi arsitektur berlapis (*Layered Architecture*) modular dan *provider-agnostic*:
+Backend Python menjalankan dashboard statis dan REST API lokal. Berikut file sumber utama yang ada di repositori; direktori `data/`, `uploads/`, dan `outputs/` digunakan sebagai penyimpanan runtime atau aset lama.
 
 ```
-f:/Project/BRS/
+auto-brs-pariwisata/
 ├── app/
-│   ├── api/
-│   │   └── server.py             # REST API FastAPI (Upload, Run Pipeline, Edit, Re-verify, Export)
+│   ├── api/server.py                 # REST API FastAPI
+│   ├── config.py                    # Konfigurasi aplikasi
 │   ├── orchestration/
-│   │   └── report_orchestrator.py # Orkestrasi 8 proses end-to-end (P1 - P8)
+│   │   └── report_orchestrator.py   # Ingestion lanjutan, generate, dan chart data
 │   └── ui/
-│       ├── index.html            # Web Dashboard interaktif resmi BPS
-│       ├── index.css             # Vanilla CSS design system (Navy/Cyan BPS theme, Dark/Light mode)
-│       └── app.js                # Frontend client logic & visualisasi Chart.js
+│       ├── index.html
+│       ├── index.css
+│       └── app.js                   # HTML/CSS/JavaScript; Chart.js dari CDN
 ├── domain/
-│   ├── ingestion/
-│   │   └── excel_parser.py       # Parser spreadsheet BPS dengan pencatatan cell provenance
-│   ├── validation/
-│   │   └── validator.py          # Validasi skema, tipe data, rentang nilai statistik [0-100%]
-│   ├── normalization/
-│   │   └── period_parser.py      # Normalisasi label periode ('Juli 2026' <-> '2026-07', T-1, T-12)
-│   ├── historical/
-│   │   └── repository.py         # Historical Repository SQLite terindeks, deduplikasi & upsert
-│   ├── statistics/
-│   │   └── statistical_engine.py # Statistical Engine deterministik (MoM, YoY, arah, selisih)
-│   ├── facts/
-│   │   └── fact_builder.py       # Pembentuk FactJSON terstandar dengan provenance lengkap
-│   ├── insights/
-│   │   └── insight_engine.py     # Insight Selection Engine (dinamika utama, segmen, durasi)
-│   ├── planning/
-│   │   └── content_planner.py    # Macro Content Planner untuk cover, bullets, & paragraf analisis
-│   ├── nlg/
-│   │   └── nlg_adapter.py        # NLG Bahasa Indonesia resmi BPS (Template & opsional Gemini API)
+│   ├── ingestion/excel_parser.py
+│   ├── validation/validator.py
+│   ├── normalization/period_parser.py
+│   ├── historical/repository.py       # SQLite: observations dan upload_history
+│   ├── statistics/statistical_engine.py
+│   ├── facts/fact_builder.py
+│   ├── insights/insight_engine.py
+│   ├── planning/content_planner.py
+│   ├── nlg/nlg_adapter.py              # Template deterministik; Gemini opsional
 │   └── verification/
-│       ├── claim_extractor.py    # Ekstraktor klaim numerik & arah perubahan (bebas false-positive tahun)
-│       └── verification_engine.py# Quality Gate: Verifikasi klaim terhadap FactJSON & auto-repair
+│       ├── claim_extractor.py
+│       └── verification_engine.py
 ├── reporting/
-│   ├── workspace/
-│   │   └── workspace_manager.py  # Pengelola workspace laporan, revisi, & human-in-the-loop review
-│   ├── template_mapping/
-│   │   └── template_mapper.py    # Pemetaan field laporan ke elemen template presentasi
-│   └── export/
-│       └── google_sheets_adapter.py # Workbook laporan dan sinkronisasi langsung ke Google Sheets
+│   ├── workspace/workspace_manager.py # Report JSON di data/workspace
+│   ├── export/
+│   │   ├── google_sheets_adapter.py   # Workbook di memori dan sinkronisasi Sheets
+│   │   └── presentation_adapter.py   # Kode lama; tidak dipanggil alur aktif
+│   └── template_mapping/
+│       └── template_mapper.py         # Kode lama; tidak dipanggil alur aktif
 ├── schemas/
-│   ├── contracts.py              # Pydantic schemas (FactJSON, ContentPlan, Claim, ReportObject)
-│   └── __init__.py
+│   └── contracts.py                  # Model Pydantic untuk kontrak data/laporan
 ├── tests/
-│   └── test_end_to_end.py        # Unit & Integration test suite otomatis
-├── outputs/                      # Aset lama; generate laporan tidak menyimpan XLSX/PPTX lokal
-├── main.py                       # Entrypoint aplikasi server
-└── requirements.txt              # Dependensi Python
+│   ├── test_end_to_end.py
+│   ├── test_google_sheets.py
+│   └── test_upload_history_delete.py
+├── main.py                          # Entrypoint Uvicorn
+├── requirements.txt                 # Paket Python yang dipin
+├── config.example.json              # Contoh konfigurasi tanpa kredensial
+├── data/                             # Database SQLite dan report JSON runtime
+├── uploads/                          # File mentah unggahan
+└── outputs/                          # Aset lama/infografis; bukan tujuan ekspor XLSX/PPTX
 ```
+
+### Framework dan library
+
+- **Backend:** Python 3.12+, FastAPI, Uvicorn, Pydantic, dan `python-multipart` untuk upload.
+- **Excel dan penyimpanan:** OpenPyXL membaca Excel serta merakit workbook/chart di memori; SQLite memakai modul bawaan Python `sqlite3`; report workspace berupa JSON.
+- **Integrasi opsional:** `gspread` dan `google-auth` untuk Google Sheets/Service Account; `google-genai` untuk Gemini pada mode narasi Best.
+- **Frontend:** HTML, CSS, JavaScript tanpa framework UI atau bundler Node.js. Chart.js dimuat dari CDN jsDelivr; versinya tidak dipin di repositori.
+- **Dependensi yang ada tetapi bukan bagian alur aktif:** `python-pptx` dan Matplotlib dipakai modul presentasi lama; `pandas`, NumPy, dan XlsxWriter tercantum di `requirements.txt` tetapi tidak ditemukan dipakai oleh modul aplikasi utama.
+- Tidak ada `package.json`, dan `python-docx` bukan dependensi aplikasi.
+
+Versi dan seluruh daftar paket yang dipin tercantum di [`requirements.txt`](./requirements.txt).
 
 ---
 
-## ⚡ Alur Proses 8 Tahap (P1 - P8)
+## ⚡ Alur Proses Aplikasi
 
-1. **P1 — Ingestion & Validation**: Membaca file Excel (`TPK.xlsx` atau sheet bulanan baru), memvalidasi kelengkapan, tipe data, dan rentang nilai numerik tanpa silent correction.
-2. **P2 — Historical Data Management**: Menormalisasi observasi ke format kanonikal dan menyimpannya ke `HistoricalRepository` SQLite dengan pencatatan audit provenance (sheet asal dan alamat sel).
-3. **P3 — Statistical Analysis**: Mengambil periode berjalan ($T$), bulan sebelumnya ($T-1$ MoM), dan tahun sebelumnya ($T-12$ YoY), lalu menghitung perubahan persentase/poin secara deterministik tanpa LLM.
-4. **P4 — Fact Construction**: Mengonversi hasil perhitungan ke objek `FactJSON` terstandarisasi lengkap dengan audit formula dan referensi sel.
-5. **P5 — Insight Selection & Content Planning**: Menyaring insight prioritas dan menyusun `ContentPlan` terstruktur dengan batasan generasi.
-6. **P6 — Narrative Generation (NLG)**: Menghasilkan narasi Bahasa Indonesia formal dengan gaya resmi statistik BPS (didukung integrasi Gemini API dengan fallback deterministik).
-7. **P7 — Factuality Verification & Quality Gate**: Mengekstrak seluruh klaim angka dan arah perubahan, mencocokkannya dengan `FactJSON`. Jika klaim tidak didukung fakta, sistem menahan laporan pada status review.
-8. **P8 — Integrasi Google Sheets**: Menyusun workbook tujuh sheet di memori dan, setelah pengguna menekan sinkronisasi, memperbarui spreadsheet Google melalui Service Account. Tidak ada ekspor XLSX atau PPTX lokal.
+1. **Upload dan validasi:** Parser membaca workbook TPK/RLMT, mengenali observasi dan provenance; validator memeriksa hasil parsing sebelum disimpan.
+2. **Repository historis:** Observasi dan metadata riwayat upload disimpan lokal di SQLite. Observasi berkunci sama di-upsert; upload parsial tidak menghapus observasi lama yang tidak tercantum.
+3. **Analisis:** Untuk periode yang dipilih, sistem mengambil pembanding T-1/T-12 jika tersedia dan menjalankan perhitungan deterministik.
+4. **Facts, insight, dan content plan:** Hasil disimpan pada struktur Pydantic `FactJSON`, `InsightObject`, dan `ContentPlan`.
+5. **Narasi:** Mode Default memakai template; mode Best dapat memanggil Gemini jika API key tersedia, dan memiliki fallback deterministik.
+6. **Quality Gate:** Klaim narasi diperiksa terhadap facts. Laporan berstatus `review_required` bila ada klaim gagal; persetujuan pengguna tetap merupakan langkah terpisah.
+7. **Report workspace:** Generate menyimpan `VerifiedReportObject` sebagai JSON di `data/workspace`.
+8. **Sinkronisasi terpisah:** Atas aksi pengguna, adapter membuat workbook tujuh sheet di memori lalu memperbarui Google Sheets. Aplikasi tidak memperbarui Google Slides melalui API dan tidak menghasilkan file XLSX/PPTX lokal.
 
 ---
 
@@ -106,9 +112,9 @@ Komponen lain dalam pipeline bukan model machine learning atau LLM:
 | Data-to-text / generasi narasi | Mode **Default** memakai template deterministik. Mode **Best** memakai Gemini jika API key tersedia; jika tidak, atau panggilan gagal/tidak menghasilkan teks, digunakan generator analitis deterministik | Hanya mode Best dengan Gemini |
 | Konfirmasi/verifikasi narasi | `ClaimExtractor` menggunakan pola regex untuk menemukan angka dan kata arah; `VerificationEngine` mencocokkan dukungan fakta, nilai numerik (toleransi 0,05), dan arah perubahan dengan `FactJSON` | Tidak |
 
-Gemini hanya dipanggil untuk generasi teks pada mode **Best** ketika `GEMINI_API_KEY` tersedia. Prompt memuat konteks bagian laporan dan fakta terpilih dari `FactJSON`, serta instruksi agar tidak menambah atau mengubah angka. Hasilnya kemudian tetap melewati Quality Gate deterministik—Gemini bukan pemeriksa atau pemberi persetujuan narasi. Validasi klaim saat ini memeriksa dukungan fakta, angka, dan arah perubahan; satuan yang diekstrak belum dibandingkan sebagai pemeriksaan terpisah.
+Gemini hanya dipanggil untuk generasi teks pada mode **Best** ketika API key tersedia melalui `GEMINI_API_KEY` atau `gemini.api_key` di konfigurasi. Prompt memuat konteks bagian laporan dan fakta terpilih dari `FactJSON`, serta instruksi agar tidak menambah atau mengubah angka. Hasilnya kemudian tetap melewati Quality Gate deterministik—Gemini bukan pemeriksa atau pemberi persetujuan narasi. Validasi klaim saat ini memeriksa dukungan fakta, angka, dan arah perubahan; satuan yang diekstrak belum dibandingkan sebagai pemeriksaan terpisah.
 
-Data yang diunggah tidak digunakan untuk melatih atau melakukan fine-tuning model.
+Repositori tidak menyediakan proses training atau fine-tuning model. Pada mode Best, fakta terpilih dikirim ke Gemini untuk generasi teks; pengaturan pemrosesan data oleh penyedia mengikuti konfigurasi akun dan ketentuan layanan yang digunakan.
 
 ---
 
@@ -150,7 +156,7 @@ Integrasi menggunakan **Google Service Account**, bukan login interaktif ke akun
 }
 ```
 
-Gabungkan nilai tersebut ke dalam konfigurasi yang sudah ada, jangan menghapus bagian lain seperti `data`, `report`, dan `bps_metadata`. Path relatif dihitung dari folder proyek. Buat spreadsheet tujuan terlebih dahulu; tombol sinkronisasi UI menggunakan spreadsheet ID yang tersimpan di konfigurasi. Setelah perubahan konfigurasi, mulai ulang server.
+Gabungkan nilai tersebut ke dalam konfigurasi yang sudah ada dan pertahankan bagian seperti `data`, `bps_metadata`, `gemini`, dan `server`. Tidak ada bagian konfigurasi `report` pada konfigurasi saat ini. Path relatif dihitung dari folder proyek. Buat spreadsheet tujuan terlebih dahulu; tombol sinkronisasi UI menggunakan `spreadsheet_id` yang tersimpan di konfigurasi. Setelah mengubah file konfigurasi secara manual, mulai ulang server.
 
 `gemini.api_key` bersifat opsional. Tanpa key, mode **Default** tetap dapat digunakan; mode **Best** memakai Gemini bila tersedia dan dapat menggunakan generator deterministik sebagai fallback.
 
@@ -158,9 +164,10 @@ Pengaturan lokal penting lainnya:
 
 | Key | Fungsi |
 |---|---|
-| `data.local_tpk_file` | File Excel untuk aksi **Muat Ulang TPK Lokal**; jika kosong, upload melalui dashboard/API tetap bisa digunakan. |
+| `data.local_tpk_file` | File Excel untuk aksi **Muat Ulang TPK Lokal**; jika kosong, sistem mencari `uploads\TPK.xlsx`, lalu `TPK.xlsx` di root proyek. Upload manual melalui dashboard/API juga tersedia. |
 | `bps_metadata` | Wilayah, nama/jabatan kepala BPS, nomor telepon, dan email yang digunakan pada laporan. |
-| `gemini.api_key` | Opsional, untuk narasi mode Best; `GEMINI_API_KEY` dari environment mengesampingkan nilai config. |
+| `gemini.api_key` | Opsional untuk narasi mode Best; `GEMINI_API_KEY` dari environment mengesampingkan nilai config. |
+| `google_cloud.drive_folder_id` | Tersedia pada konfigurasi/API, tetapi tidak digunakan oleh jalur sinkronisasi aktif yang memperbarui spreadsheet berdasarkan ID. |
 
 ### 3. Menjalankan Dashboard dan API
 
@@ -183,7 +190,7 @@ Pengaturan lokal penting lainnya:
 
 ### 4. Alur Penggunaan: Upload hingga BRS
 
-1. Buka **Tab 1 — Ingestion & Histori Data**, lalu unggah file Excel TPK/RLMT. Sistem memvalidasi workbook, mendeteksi periode, dan menyimpan observasi. Setelah upload, dashboard otomatis mulai membuat draf untuk periode terbaru yang terdeteksi.
+1. Buka **Tab 1 — Ingestion & Histori Data**, lalu unggah file Excel TPK/RLMT. Sistem memvalidasi workbook, mendeteksi periode, dan menyimpan observasi. Setelah upload berhasil, dashboard otomatis menjalankan generate untuk periode terbaru yang terdeteksi.
 2. Periksa hasil validasi, periode, dan tabel observasi. Dropdown periode di navbar akan langsung menjalankan pipeline untuk periode yang dipilih. Pastikan data periode berjalan (T), bulan sebelumnya (T-1), dan tahun sebelumnya (T-12) tersedia sebelum menilai perubahan.
 3. Tinjau angka, fakta, dan insight di **Tab 2 — Statistik, Fakta & Insight**.
 4. Di **Tab 3 — Narasi & Verifikasi Klaim**, pilih gaya **Default** atau **Best** lalu tekan **Terapkan**. Tinjau klaim yang ditandai; bila narasi diedit, simpan lalu jalankan verifikasi ulang.
@@ -200,11 +207,12 @@ Gunakan Swagger UI di `/docs` untuk melihat skema dan mencoba endpoint. Endpoint
 |---|---|
 | `GET /api/health` | Status server |
 | `GET /api/periods` | Daftar periode tersimpan |
-| `GET /api/observations?period_code=2026-07&indicator_code=TPK` | Observasi; filter periode/indikator opsional |
+| `GET /api/observations?period_code=2026-07&indicator_code=TPK` | Observasi; filter periode, indikator, kategori, dan batas jumlah opsional |
 | `GET /api/timeseries?period_code=2026-07&limit=13` | Deret waktu TPK |
 | `GET /api/upload-history` | Riwayat file mentah |
+| `DELETE /api/upload-history/{upload_id}` | Menghapus file mentah dan catatan riwayat; observasi hasil impor tetap ada |
 | `POST /api/upload` | Unggah file Excel multipart dengan field `file`; tanpa file memakai `data.local_tpk_file` |
-| `POST /api/generate` | Buat laporan. JSON minimal `{"period_code":"2026-07"}`; juga menerima `narrative_mode`, `release_no`, `release_date`, `region`, dan `head_name` |
+| `POST /api/generate` | Buat laporan. JSON minimal `{"period_code":"2026-07"}`; juga menerima `report_id`, `narrative_mode`, `release_no`, `release_date`, `region`, dan `head_name` |
 | `GET /api/reports` / `GET /api/report/{report_id}` | Daftar atau baca laporan |
 | `PUT /api/report/{report_id}/section/{section_code}` | Simpan perubahan teks dengan JSON `{"section_code":"...","new_text":"..."}` |
 | `POST /api/report/{report_id}/reverify` | Jalankan ulang Quality Gate setelah perubahan |
@@ -212,6 +220,8 @@ Gunakan Swagger UI di `/docs` untuk melihat skema dan mencoba endpoint. Endpoint
 | `POST /api/report/{report_id}/approve` | Tandai laporan disetujui |
 | `GET /api/report/{report_id}/download/json` | Unduh objek laporan JSON |
 | `POST /api/report/{report_id}/sync/google` | Sinkronkan workbook ke spreadsheet Google yang dikonfigurasi |
+| `GET /api/config` / `POST /api/config` | Membaca atau memperbarui konfigurasi yang didukung API |
+| `GET /api/infographic/{filename}` | Menyajikan aset infografis dari `outputs` atau fallback yang tersedia |
 
 Contoh PowerShell untuk upload dan membuat laporan:
 
@@ -263,37 +273,29 @@ Jalankan seluruh tes dari folder proyek:
 3. **Tab 3: Narasi & Verifikasi Klaim (Quality Gate)**
    - Tampilan narasi resmi Bahasa Indonesia dengan chip interaktif untuk setiap klaim numerik.
    - Klik pada chip klaim untuk melihat detail verifikasi nilai, arah perubahan, dan fakta pendukung.
-   - Fitur edit teks *Human-in-the-Loop* dengan tombol verifikasi ulang real-time.
+   - Fitur edit teks *Human-in-the-Loop* dengan tombol untuk menjalankan verifikasi ulang setelah perubahan.
    - Tombol persetujuan dan finalisasi laporan.
 
 4. **Tab 4: Google Sheets & Slides**
    - Sinkronkan laporan ke spreadsheet Google yang dikonfigurasi.
-   - Buka spreadsheet dan Google Slides dari tautan dashboard, lalu tautkan elemen slide secara manual pada setup pertama.
+   - Buka spreadsheet hasil sinkronisasi; tombol Google Slides membuka tautan tetap yang tertanam pada UI dan bukan file yang diambil dari konfigurasi.
+   - Tautkan elemen spreadsheet ke presentasi secara manual pada setup pertama.
    - Baca atau ekspor objek laporan JSON melalui API.
 
 ---
 
-## 📐 Verifikasi Data & Ground Truth (Juli 2026)
+## 📐 Data dan hasil laporan
 
-| Indikator / Klasifikasi | Juli 2025 ($T-12$) | Juni 2026 ($T-1$) | Juli 2026 ($T$) | Perubahan YoY (poin) | Perubahan MoM (poin) | Arah MoM |
-|---|---|---|---|---|---|---|
-| **TPK Total** | 34,14% | 44,85% | 39,94% | +5,80 | -4,91 | Turun |
-| **TPK Hotel Bintang** | 48,15% | 63,22% | 54,94% | +6,79 | -8,28 | Turun |
-| **TPK Hotel Nonbintang** | 18,31% | 24,99% | 23,73% | +5,42 | -1,26 | Turun |
-| **RLMT Total** | 1,08 malam | 1,18 malam | 1,16 malam | +0,08 | -0,02 | Lebih singkat |
-| **RLMT Tamu Asing** | 1,71 malam | 2,18 malam | 1,88 malam | +0,17 | -0,30 | Lebih singkat |
-| **RLMT Tamu Indonesia**| 1,08 malam | 1,18 malam | 1,16 malam | +0,08 | -0,02 | Lebih singkat |
-
-Semua angka di atas cocok 100% dengan dokumen acuan `BRS Pariwisata Juli Rilis 1 September 2026.pptx` dan telah tervalidasi secara deterministik.
+README ini tidak menetapkan angka bulanan sebagai ground truth. Angka laporan aktual berasal dari workbook yang diunggah, observasi yang tersimpan di SQLite, periode yang dipilih, dan fakta hasil perhitungan. Tinjau sumber dan status verifikasi pada setiap laporan sebelum menyetujui atau mempublikasikannya.
 
 ---
 
 ## 🔄 Alur Kerja Multi-Bulan & Integrasi Google Workspace (Sheets & Slides)
 
-Sistem dirancang untuk digunakan pada bulan-bulan selanjutnya (Agustus 2026, September 2026, dst.) secara berkelanjutan:
+Siklus ini dapat digunakan untuk periode rilis berikutnya selama workbook berisi observasi yang diperlukan:
 
 ### 1. Siklus Rilis Bulanan Baru
-1. **Upload Bahan Bulanan**: Pengguna mengunggah berkas Excel survei bulanan baru (misal data Agustus 2026).
+1. **Upload Bahan Bulanan**: Pengguna mengunggah workbook survei periode baru.
 2. **Auto-Detection Periode**: Sistem membaca berkas, mendeteksi periode terbaru, dan menyinkronkan data dengan database historis SQLite.
 3. **Analisis dan penyusunan laporan**: Sistem menggunakan $T$ (bulan berjalan), $T-1$ (MoM), dan $T-12$ (YoY) untuk menghitung indikator, menyusun `FactJSON`, membuat draf narasi, lalu memeriksa klaim yang terdeteksi. Klaim yang tidak didukung dapat menghasilkan status `review_required` dan perlu ditinjau pengguna.
 
@@ -328,7 +330,7 @@ Alamat chart adalah posisi awal (anchor), bukan rentang data. Tabel dan grafik d
 
 1. Upload file bulan berikutnya dan periksa periode serta observasinya di dashboard.
 2. Generate dan tinjau ulang laporan periode tersebut, lalu sinkronkan ke **spreadsheet Google yang sama**.
-3. Sinkronisasi memperbarui sel dan spesifikasi empat chart terkelola tanpa mengganti chart ID atau posisinya. Untuk chart yang sudah tertaut, buka Google Slides dan tekan **Update** pada objek yang menampilkan pemberitahuan pembaruan.
+3. Jika adapter menemukan chart terkelola yang cocok berdasarkan sheet dan judul, spesifikasi chart diperbarui pada chart yang sama; jika tidak ditemukan, chart baru dibuat. Karena itu, kestabilan chart ID hanya berlaku untuk chart lama yang berhasil dikenali dan tidak dihapus. Setelah sinkronisasi, buka Google Slides dan tekan **Update** pada objek tertaut yang menampilkan pemberitahuan pembaruan.
 4. Periksa hasil akhir di Slides, khususnya teks yang panjang, tabel, dan label grafik. Elemen yang tidak ditautkan, atau chart yang ID-nya sudah terhapus sebelum perubahan ini, perlu ditautkan ulang satu kali.
 
 #### Pemecahan masalah singkat
@@ -336,4 +338,4 @@ Alamat chart adalah posisi awal (anchor), bukan rentang data. Tabel dan grafik d
 - **Dashboard tidak terbuka:** periksa `http://127.0.0.1:8000/api/health`. Jika server tidak merespons, pastikan `.venv` dan dependensi sudah dibuat; periksa `.brs-server.stderr.log` bila dijalankan lewat shortcut.
 - **Periode tidak terdeteksi atau validasi gagal:** pastikan file berformat Excel yang didukung dan struktur sheet/label indikatornya sesuai dengan file sumber TPK/RLMT. Baca pesan validasi sebelum mengunggah ulang.
 - **Sinkronisasi Google gagal:** pastikan path key Service Account benar, kedua API Google aktif, spreadsheet ID benar, dan spreadsheet telah dibagikan ke Service Account sebagai Editor.
-- **Slides tidak menunjukkan perubahan:** sinkronkan ke spreadsheet yang sama, lalu tekan **Update** pada objek tertaut. Jika objek tidak tertaut atau chart ID lama telah dihapus, tautkan kembali objek tersebut.
+- **Slides tidak menunjukkan perubahan:** pastikan objek tertaut ke spreadsheet yang disinkronkan, lalu tekan **Update** pada objek tertaut. Jika objek tidak tertaut atau chart lama tidak dikenali/telah dihapus, tautkan kembali objek tersebut.
